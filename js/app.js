@@ -498,7 +498,7 @@
       '<section class="card"><div id="plist">' + patientRows('', pick) + '</div></section>';
   }
   function patientInfo(p) {
-    return '<dl class="info"><div><dt>性别 / 年龄</dt><dd>' + esc(p.gender) + ' · ' + ageText(p) + (p.birth ? '（' + esc(p.birth) + '）' : '') + '</dd></div><div><dt>电话</dt><dd>' + esc(p.phone || '—') + '</dd></div><div><dt>过敏史</dt><dd>' + (p.allergy ? '<span class="allergy">' + esc(p.allergy) + '</span>' : '无') + '</dd></div><div><dt>既往史</dt><dd>' + esc(p.history || '—') + '</dd></div>' + (p.note ? '<div><dt>备注</dt><dd>' + esc(p.note) + '</dd></div>' : '') + '</dl>';
+    return '<dl class="info"><div><dt>性别 / 年龄</dt><dd>' + esc(p.gender) + ' · ' + ageText(p) + (p.birth ? '（' + esc(p.birth) + '）' : '') + '</dd></div><div><dt>电话</dt><dd>' + esc(p.phone || '—') + '</dd></div><div><dt>过敏史</dt><dd>' + (p.allergy ? '<span class="allergy">' + esc(p.allergy) + '</span>' : '无') + '</dd></div><div class="hist"><dt>既往史</dt><dd>' + (p.history ? esc(p.history) : '<span class="muted">未填写</span>') + (p.id ? ' <button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">' + (p.history ? '编辑' : '添加既往史') + '</button>' : '') + '</dd></div>' + (p.note ? '<div><dt>备注</dt><dd>' + esc(p.note) + '</dd></div>' : '') + '</dl>';
   }
   function vPatient(p) {
     const vs = visitsOf(p.id);
@@ -518,7 +518,7 @@
       '<label class="f"><span>或直接填年龄</span><input type="number" name="age" id="pf-age" min="0" max="120" value="' + (age == null ? '' : age) + '"></label>' +
       '<label class="f"><span>电话</span><input type="tel" name="phone" id="pf-phone" value="' + esc(p.phone || '') + '"></label>' +
       '<label class="f"><span>过敏史</span><input type="text" name="allergy" id="pf-allergy" placeholder="无则留空" value="' + esc(p.allergy || '') + '"></label>' +
-      '<label class="f span2"><span>既往史</span><input type="text" name="history" id="pf-history" value="' + esc(p.history || '') + '"></label>' +
+      '<label class="f span2"><span>既往史</span><textarea name="history" id="pf-history" rows="3" placeholder="既往疾病、手术外伤、输血、长期用药等">' + esc(p.history || '') + '</textarea></label>' +
       '<label class="f span2"><span>备注</span><input type="text" name="note" id="pf-note" value="' + esc(p.note || '') + '"></label>' +
       '</div><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">' + (then === 'consult' ? '保存并接诊' : '保存') + '</button></div></form>');
   }
@@ -591,7 +591,7 @@
     return '<header class="head"><div><h1>' + (d.id ? '修改病历' : '接诊') + '</h1><p class="sub"><a class="link" href="#patient/' + p.id + '">' + esc(p.name) + '</a> / ' + (d.id ? '修改 ' + dOnly(d.date) + ' 的病历' : '新病历（自动存草稿）') + '</p></div></header>' +
       '<div class="consult' + (four ? '' : ' nofour') + '">' +
       '<section class="card ptbar"><span class="nm">' + esc(p.name) + '</span><span>' + esc(p.gender) + ' · ' + ageText(p) + '</span>' +
-      (p.allergy ? '<span class="allergy">过敏：' + esc(p.allergy) + '</span>' : '') + (p.history ? '<span class="muted">既往：' + esc(p.history) + '</span>' : '') +
+      (p.allergy ? '<span class="allergy">过敏：' + esc(p.allergy) + '</span>' : '') + '<span class="muted pt-hist">' + (p.history ? '既往：' + esc(p.history) + ' <button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">编辑</button>' : '<button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">添加既往史</button>') + '</span>' +
       '<label>就诊<select data-bind="type" id="c-type" style="width:auto"><option' + (d.type === '初诊' ? ' selected' : '') + '>初诊</option><option' + (d.type === '复诊' ? ' selected' : '') + '>复诊</option></select></label>' +
       '<label>时间<input type="datetime-local" data-bind="date" id="c-date" value="' + local + '"></label>' +
       (p.gender === '女' ? '<label><input type="checkbox" data-bind="pregnant" id="c-preg"' + (d.pregnant ? ' checked' : '') + '>妊娠期</label>' : '') + '</section>' + prevCard(prev, d) +
@@ -1921,6 +1921,11 @@
     'csv-visits': () => csvVisits(),
     'case-csv': el => csvVisits(caseVisits(el.dataset.mode, el.dataset.k), (CASE_MODES[el.dataset.mode] || {}).label + '_' + (el.dataset.k === NONE ? '未填' : el.dataset.k)),
     'tag-form': el => tagForm(V(el.dataset.id)),
+    'hist-form': el => {
+      const pt = P(el.dataset.id); if (!pt) return;
+      openModal('<h2>' + esc(pt.name) + ' 的既往史</h2><form id="histf" data-id="' + pt.id + '" autocomplete="off"><textarea name="h" id="hist-t" rows="7" placeholder="既往疾病、手术外伤、输血、长期用药等">' + esc(pt.history || '') + '</textarea><p class="fine" style="margin-top:6px">保存在患者档案里，以后每次接诊、打印门诊病历都会带上。</p><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">保存</button></div></form>');
+      const t = $('#hist-t'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+    },
     'case-rename': el => renameForm(el.dataset.mode, el.dataset.k),
     'tag-rename': el => renameForm('tag', el.dataset.k),
     'tag-new': () => openModal('<h2>新建病案夹</h2><form id="tagnewf" autocomplete="off"><label class="f req"><span>名字</span><input type="text" name="n" id="tagnew-n" required maxlength="30" placeholder="如：失眠跟诊、论文病例、疑难病例"></label><p class="fine" style="margin-top:8px">建好后点进去就能从全部病历里勾选要放进来的。</p><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">新建</button></div></form>'),
@@ -2018,6 +2023,13 @@
       toast('已导入 ' + n + ' 项，请按本次情况修改');
     }
     else if (e.target.id === 'tagf') { e.preventDefault(); saveTags(e.target); }
+    else if (e.target.id === 'histf') {
+      e.preventDefault();
+      const pt = P(e.target.dataset.id); if (!pt) return;
+      const h = String(new FormData(e.target).get('h')).trim();
+      if (h !== (pt.history || '')) { pt.history = h; touch(pt); save(); toast('既往史已保存'); }
+      closeModal(); route();
+    }
     else if (e.target.id === 'pickf') { e.preventDefault(); savePick(e.target); }
     else if (e.target.id === 'tagnewf') {
       e.preventDefault();
