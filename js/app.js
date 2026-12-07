@@ -225,7 +225,7 @@
     return '<div class="tw"><table class="list"><thead><tr><th>就诊时间</th>' + (showPatient ? '<th>患者</th>' : '') + '<th>类型</th><th>主诉</th><th>诊断</th><th>处方</th></tr></thead><tbody>' +
       list.map(v => {
         const p = P(v.patientId) || { name: '（已删除）' };
-        return '<tr data-act="go" data-to="visit/' + v.id + '"><td class="nowrap">' + dTime(v.date) + '</td>' + (showPatient ? '<td class="nowrap">' + esc(p.name) + (v.demo ? ' <span class="tag gray">示例</span>' : '') + '</td>' : '') +
+        return '<tr data-act="go" data-to="visit/' + v.id + '"><td class="nowrap">' + dTime(v.date) + '</td>' + (showPatient ? '<td class="nowrap">' + esc(p.name) + idTag(p) + (v.demo ? ' <span class="tag gray">示例</span>' : '') + '</td>' : '') +
           '<td><span class="tag' + (v.type === '初诊' ? ' zhu' : '') + '">' + v.type + '</span></td><td>' + esc(v.chief) + '</td><td>' + esc(dxText(v)) + '</td><td>' + esc(rxText(v)) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -483,18 +483,20 @@
   }
 
   /* ---------- 患者 ---------- */
+  // 病历号 / ID：手动填写（如老师门诊的门诊号），存在患者的 mrn 上，和系统内部编号分开
+  const idTag = p => p && p.mrn ? ' <span class="tag mrn">ID ' + esc(p.mrn) + '</span>' : '';
   function patientRows(q, pick) {
     q = (q || '').trim().toLowerCase();
-    const list = db.patients.filter(p => !q || p.name.toLowerCase().indexOf(q) >= 0 || (p.phone || '').indexOf(q) >= 0)
+    const list = db.patients.filter(p => !q || p.name.toLowerCase().indexOf(q) >= 0 || (p.phone || '').indexOf(q) >= 0 || String(p.mrn || '').toLowerCase().indexOf(q) >= 0)
       .map(p => ({ p: p, vs: visitsOf(p.id) })).sort((a, b) => new Date((b.vs[0] || b.p).date || b.p.createdAt) - new Date((a.vs[0] || a.p).date || a.p.createdAt));
     if (!list.length) return '<p class="empty">' + (q ? '没有匹配的患者' : '还没有患者，点右上角「新建患者」开始') + '</p>';
     return '<div class="tw"><table class="list"><thead><tr><th>姓名</th><th>性别</th><th>年龄</th><th>电话</th><th>过敏史</th><th>就诊</th><th>最近就诊</th><th></th></tr></thead><tbody>' +
-      list.map(x => '<tr data-act="go" data-to="' + (pick ? 'consult/' : 'patient/') + x.p.id + '"><td class="nowrap"><b>' + esc(x.p.name) + '</b>' + (x.p.demo ? ' <span class="tag gray">示例</span>' : '') + '</td><td>' + esc(x.p.gender) + '</td><td class="nowrap">' + ageText(x.p) + '</td><td>' + esc(x.p.phone || '—') + '</td><td>' + (x.p.allergy ? '<span class="allergy">' + esc(x.p.allergy) + '</span>' : '<span class="muted">无</span>') + '</td><td>' + x.vs.length + ' 次</td><td class="nowrap">' + (x.vs[0] ? dOnly(x.vs[0].date) : '—') + '</td><td><button class="btn sm" data-act="go" data-to="consult/' + x.p.id + '">接诊</button></td></tr>').join('') +
+      list.map(x => '<tr data-act="go" data-to="' + (pick ? 'consult/' : 'patient/') + x.p.id + '"><td class="nowrap"><b>' + esc(x.p.name) + '</b>' + idTag(x.p) + (x.p.demo ? ' <span class="tag gray">示例</span>' : '') + '</td><td>' + esc(x.p.gender) + '</td><td class="nowrap">' + ageText(x.p) + '</td><td>' + esc(x.p.phone || '—') + '</td><td>' + (x.p.allergy ? '<span class="allergy">' + esc(x.p.allergy) + '</span>' : '<span class="muted">无</span>') + '</td><td>' + x.vs.length + ' 次</td><td class="nowrap">' + (x.vs[0] ? dOnly(x.vs[0].date) : '—') + '</td><td><button class="btn sm" data-act="go" data-to="consult/' + x.p.id + '">接诊</button></td></tr>').join('') +
       '</tbody></table></div>';
   }
   function vPatients(pick) {
     return '<header class="head"><div><h1>' + (pick ? '接诊' : '患者档案') + '</h1><p class="sub">' + (pick ? '选择一位患者开始接诊，或新建患者' : '共 ' + db.patients.length + ' 位患者') + '</p></div>' +
-      '<div class="acts"><input id="pq" type="search" placeholder="搜索姓名 / 电话" data-pick="' + (pick ? 1 : '') + '" style="width:200px"><button class="btn primary" data-act="patient-form" data-then="' + (pick ? 'consult' : '') + '">新建患者</button></div></header>' +
+      '<div class="acts"><input id="pq" type="search" placeholder="搜索姓名 / 电话 / ID" data-pick="' + (pick ? 1 : '') + '" style="width:200px"><button class="btn primary" data-act="patient-form" data-then="' + (pick ? 'consult' : '') + '">新建患者</button></div></header>' +
       '<section class="card"><div id="plist">' + patientRows('', pick) + '</div></section>';
   }
   const HIST = [
@@ -513,11 +515,11 @@
       (todo.length && p.id ? '<div class="hist"><dt>' + (done.length ? '补充病史' : '病史') + '</dt><dd class="hist-add">' + todo.map(h => btn(h, '+ ' + h.label)).join('') + '</dd></div>' : '');
   }
   function patientInfo(p) {
-    return '<dl class="info"><div><dt>性别 / 年龄</dt><dd>' + esc(p.gender) + ' · ' + ageText(p) + (p.birth ? '（' + esc(p.birth) + '）' : '') + '</dd></div><div><dt>电话</dt><dd>' + esc(p.phone || '—') + '</dd></div><div><dt>过敏史</dt><dd>' + (p.allergy ? '<span class="allergy">' + esc(p.allergy) + '</span>' : '无') + '</dd></div>' + histRows(p) + (p.note ? '<div><dt>备注</dt><dd>' + esc(p.note) + '</dd></div>' : '') + '</dl>';
+    return '<dl class="info">' + (p.mrn ? '<div><dt>病历号 / ID</dt><dd>' + esc(p.mrn) + '</dd></div>' : '') + '<div><dt>性别 / 年龄</dt><dd>' + esc(p.gender) + ' · ' + ageText(p) + (p.birth ? '（' + esc(p.birth) + '）' : '') + '</dd></div><div><dt>电话</dt><dd>' + esc(p.phone || '—') + '</dd></div><div><dt>过敏史</dt><dd>' + (p.allergy ? '<span class="allergy">' + esc(p.allergy) + '</span>' : '无') + '</dd></div>' + histRows(p) + (p.note ? '<div><dt>备注</dt><dd>' + esc(p.note) + '</dd></div>' : '') + '</dl>';
   }
   function vPatient(p) {
     const vs = visitsOf(p.id);
-    return '<header class="head"><div><h1>' + esc(p.name) + (p.demo ? ' <span class="tag gray">示例</span>' : '') + '</h1><p class="sub"><a class="link" href="#patients">患者档案</a> / 详情</p></div>' +
+    return '<header class="head"><div><h1>' + esc(p.name) + idTag(p) + (p.demo ? ' <span class="tag gray">示例</span>' : '') + '</h1><p class="sub"><a class="link" href="#patients">患者档案</a> / 详情</p></div>' +
       '<div class="acts"><button class="btn danger" data-act="patient-del" data-id="' + p.id + '">删除</button><button class="btn" data-act="patient-form" data-id="' + p.id + '">编辑资料</button>' + prBtn(p.id) + '' + (vs.length ? '<button class="btn" data-act="go" data-to="consult/' + p.id + '/copy">复诊（沿用上次）</button>' : '') + '<button class="btn primary" data-act="go" data-to="consult/' + p.id + '">接诊</button></div></header>' +
       '<section class="card"><h2>基本资料</h2>' + patientInfo(p) + '</section>' +
       (vs.some(v => tonguePh(v).length) ? '<section class="card"><h2>舌象变化</h2><div class="ph-tl">' + vs.filter(v => tonguePh(v).length).reverse().map(v => '<div><div class="phs">' + photoThumbs(tonguePh(v)) + '</div><p class="cap">' + dOnly(v.date) + ' ' + v.type + (tongueText(v) ? '<br>' + esc(tongueText(v)) : '') + '</p></div>').join('') + '</div></section>' : '') +
@@ -529,6 +531,7 @@
     openModal('<h2>' + (id ? '编辑患者资料' : '新建患者') + '</h2><form id="pf" data-id="' + (id || '') + '" data-then="' + (then || '') + '" autocomplete="off"><div class="g2">' +
       '<label class="f req"><span>姓名</span><input type="text" name="name" id="pf-name" required value="' + esc(p.name) + '"></label>' +
       '<label class="f"><span>性别</span><select name="gender" id="pf-gender"><option' + (p.gender === '女' ? ' selected' : '') + '>女</option><option' + (p.gender === '男' ? ' selected' : '') + '>男</option></select></label>' +
+      '<label class="f span2"><span>病历号 / ID（可选）</span><input type="text" name="mrn" id="pf-mrn" maxlength="40" placeholder="如老师门诊的门诊号，用来查找和归类" value="' + esc(p.mrn || '') + '"></label>' +
       '<label class="f"><span>出生日期</span><input type="date" name="birth" id="pf-birth" value="' + esc(p.birth || '') + '"></label>' +
       '<label class="f"><span>或直接填年龄</span><input type="number" name="age" id="pf-age" min="0" max="120" value="' + (age == null ? '' : age) + '"></label>' +
       '<label class="f"><span>电话</span><input type="tel" name="phone" id="pf-phone" value="' + esc(p.phone || '') + '"></label>' +
@@ -547,8 +550,11 @@
     touch(p); p.name = name; p.gender = f.get('gender'); p.birth = f.get('birth') || '';
     p.birthYear = !p.birth && f.get('age') !== '' ? new Date().getFullYear() - Number(f.get('age')) : null;
     p.phone = String(f.get('phone')).trim(); p.allergy = String(f.get('allergy')).trim(); HIST.forEach(h => { const val = String(f.get(h.k) || '').trim(); if (val) p[h.k] = val; else delete p[h.k]; }); p.note = String(f.get('note')).trim();
+    const mrn = String(f.get('mrn') || '').trim();
+    if (mrn) p.mrn = mrn; else delete p.mrn;
+    const same = mrn ? db.patients.find(x => x !== p && String(x.mrn || '').trim() === mrn) : null;
     if (!id) db.patients.push(p);
-    save(); closeModal(); toast(id ? '资料已更新' : '患者已建档');
+    save(); closeModal(); toast(same ? '已保存。注意：ID ' + mrn + ' 和「' + same.name + '」重复' : id ? '资料已更新' : '患者已建档', !!same);
     go(form.dataset.then === 'consult' ? 'consult/' + p.id : 'patient/' + p.id);
   }
 
@@ -607,7 +613,7 @@
     const photoHint = '最多 ' + MAX_PHOTOS + ' 张，自动压缩后保存在本机；也可以按 Ctrl+V 直接粘贴截图。点缩略图放大' + (prev ? '，并与上次的舌象对照' : '') + '。';
     return '<header class="head"><div><h1>' + (d.id ? '修改病历' : '接诊') + '</h1><p class="sub"><a class="link" href="#patient/' + p.id + '">' + esc(p.name) + '</a> / ' + (d.id ? '修改 ' + dOnly(d.date) + ' 的病历' : '新病历（自动存草稿）') + '</p></div></header>' +
       '<div class="consult' + (four ? '' : ' nofour') + '">' +
-      '<section class="card ptbar"><span class="nm">' + esc(p.name) + '</span><span>' + esc(p.gender) + ' · ' + ageText(p) + '</span>' +
+      '<section class="card ptbar"><span class="nm">' + esc(p.name) + idTag(p) + '</span><span>' + esc(p.gender) + ' · ' + ageText(p) + '</span>' +
       (p.allergy ? '<span class="allergy">过敏：' + esc(p.allergy) + '</span>' : '') + '<span class="muted pt-hist">' + histFields(p).filter(h => p[h.k]).map(h => h.short + '：' + esc(p[h.k])).join('<br>') + ' <button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">' + (histFields(p).some(h => p[h.k]) ? '编辑病史' : '添加病史') + '</button></span>' +
       '<label>就诊<select data-bind="type" id="c-type" style="width:auto"><option' + (d.type === '初诊' ? ' selected' : '') + '>初诊</option><option' + (d.type === '复诊' ? ' selected' : '') + '>复诊</option></select></label>' +
       '<label>时间<input type="datetime-local" data-bind="date" id="c-date" value="' + local + '"></label>' +
@@ -904,7 +910,7 @@
     const dx = [v.disease, v.syndrome].filter(Boolean).join(' · ') + (v.western ? '（' + v.western + '）' : '');
     const four = [fourText(v), v.exam].filter(Boolean).join('；');
     const head = '<div class="rp-head"><h1>' + esc(s.clinic || '中医门诊') + '</h1><p>' + (mode === 'rx' ? '处方笺' : '门诊病历') + '</p></div>' +
-      '<div class="rp-info"><span>姓名：' + esc(p.name) + '</span><span>性别：' + esc(p.gender) + '</span><span>年龄：' + (p.id ? ageText(p) : '') + '</span><span>日期：' + dOnly(v.date) + '</span><span>' + v.type + '</span>' + (p.allergy ? '<span>过敏史：' + esc(p.allergy) + '</span>' : '') + (v.pregnant ? '<span>妊娠期</span>' : '') + '</div>';
+      '<div class="rp-info"><span>姓名：' + esc(p.name) + '</span>' + (p.mrn ? '<span>病历号：' + esc(p.mrn) + '</span>' : '') + '<span>性别：' + esc(p.gender) + '</span><span>年龄：' + (p.id ? ageText(p) : '') + '</span><span>日期：' + dOnly(v.date) + '</span><span>' + v.type + '</span>' + (p.allergy ? '<span>过敏史：' + esc(p.allergy) + '</span>' : '') + (v.pregnant ? '<span>妊娠期</span>' : '') + '</div>';
     const rp = '<div class="rp-R">Rp.</div><div class="rp-herbs">' + v.rx.herbs.map(h => '<span>' + herbLabel(h) + '</span>').join('') + '</div>' +
       '<div class="rp-sec"><b>用法</b>共 ' + v.rx.herbs.length + ' 味，' + v.rx.doses + ' 剂。' + esc(v.rx.usage) + '</div>';
     const html = head + (mode === 'rx'
@@ -928,7 +934,7 @@
     const W = 1080, M = 64, CW = W - M * 2, LW = 130;
     const SANS = '"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Noto Sans SC",sans-serif', KAI = '"KaiTi","STKaiti","Kaiti SC",' + SANS;
     const dx = [v.disease, v.syndrome].filter(Boolean).join(' · ') + (v.western ? '（' + v.western + '）' : '');
-    const info = ['姓名：' + p.name, '性别：' + p.gender, '年龄：' + (p.id ? ageText(p) : ''), '日期：' + dOnly(v.date), v.type].concat(p.allergy ? ['过敏史：' + p.allergy] : [], v.pregnant ? ['妊娠期'] : []);
+    const info = ['姓名：' + p.name].concat(p.mrn ? ['病历号：' + p.mrn] : [], ['性别：' + p.gender, '年龄：' + (p.id ? ageText(p) : ''), '日期：' + dOnly(v.date), v.type].concat(p.allergy ? ['过敏史：' + p.allergy] : [], v.pregnant ? ['妊娠期'] : []));
     const rq = rxParts(v);
     const before = mode === 'rx' ? [['诊断', rq.dx], ['治法', rq.m], ['方名', rq.f]]
       : [['主诉', v.chief], ['现病史', v.hpi]].concat(HIST.map(h => [h.label, p[h.k]]), [['四诊', [fourText(v), v.exam].filter(Boolean).join('；')], ['辅助检查', v.labs], ['诊断', dx], ['治法', v.method]]);
@@ -1579,7 +1585,7 @@
       '<p class="fine">数字是出现的次数。想看更细的用药规律，可以导出 CSV。</p></section>' +
       Array.from(byP, x => {
         const pt = P(x[0]) || { id: '', name: '（已删除）', gender: '' }, vs = x[1];
-        return '<section class="card case-pt"><header><h2>' + (pt.id ? '<a class="link" href="#patient/' + pt.id + '">' + esc(pt.name) + '</a>' : esc(pt.name)) + '</h2><span class="muted">' + esc(pt.gender || '') + (pt.id ? ' · ' + ageText(pt) : '') + '　' + vs.length + ' 次就诊</span></header>' +
+        return '<section class="card case-pt"><header><h2>' + (pt.id ? '<a class="link" href="#patient/' + pt.id + '">' + esc(pt.name) + '</a>' : esc(pt.name)) + idTag(pt) + '</h2><span class="muted">' + esc(pt.gender || '') + (pt.id ? ' · ' + ageText(pt) : '') + '　' + vs.length + ' 次就诊</span></header>' +
           visitTable(vs, false) + '</section>';
       }).join('');
   }
@@ -1614,7 +1620,7 @@
   }
   // 批量改名：病名 / 证型 / 西医诊断里的某个名字，或病案夹名字
   // 批量添加：从全部病历里勾选放进病案夹（已在里面的默认勾上，取消勾选就是移出）
-  const pickText = v => { const pt = P(v.patientId) || {}; return [pt.name || '', v.chief, v.disease, v.syndrome, v.western, v.rx.formula, (v.tags || []).join(' ')].join(' ').toLowerCase(); };
+  const pickText = v => { const pt = P(v.patientId) || {}; return [pt.name || '', pt.mrn || '', v.chief, v.disease, v.syndrome, v.western, v.rx.formula, (v.tags || []).join(' ')].join(' ').toLowerCase(); };
   function pickForm(key) {
     const list = db.visits.slice().sort(byDateDesc);
     openModal('<h2>「' + esc(key) + '」里放哪些病历</h2><form id="pickf" data-k="' + esc(key) + '" autocomplete="off">' +
@@ -1684,7 +1690,7 @@
       if (rq.to && day > rq.to) return false;
       if (!kw) return true;
       const p = P(v.patientId);
-      return [(p && p.name) || '', v.chief, v.disease, v.syndrome, v.western, v.rx.formula, v.rx.herbs.map(h => h.name).join(' '), v.symptoms.join(' '), v.hpi, v.labs || '', (v.tags || []).join(' ')].join(' ').toLowerCase().indexOf(kw) >= 0;
+      return [(p && p.name) || '', (p && p.mrn) || '', v.chief, v.disease, v.syndrome, v.western, v.rx.formula, v.rx.herbs.map(h => h.name).join(' '), v.symptoms.join(' '), v.hpi, v.labs || '', (v.tags || []).join(' ')].join(' ').toLowerCase().indexOf(kw) >= 0;
     }).sort(byDateDesc);
   }
   const tally = arr => { const m = new Map(); arr.forEach(x => { if (x) m.set(x, (m.get(x) || 0) + 1); }); return Array.from(m).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh')); };
@@ -1733,10 +1739,10 @@
   function csvVisits(only, fname) {
     const list = (only || filteredVisits()).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
     if (!list.length) { toast('没有可导出的病历', true); return; }
-    const rows = [['就诊时间', '姓名', '性别', '年龄', '初复诊', '妊娠期', '主诉', '现病史', '症状', '舌质', '舌苔', '脉象', '四诊补充', '辅助检查', '中医病名', '证型', '西医诊断', '治法', '上次疗效', '方名', '药物组成', '药味数', '剂数', '用法', '医嘱', '病案夹'].concat(HIST.map(h => h.label))];
+    const rows = [['就诊时间', '姓名', '病历号', '性别', '年龄', '初复诊', '妊娠期', '主诉', '现病史', '症状', '舌质', '舌苔', '脉象', '四诊补充', '辅助检查', '中医病名', '证型', '西医诊断', '治法', '上次疗效', '方名', '药物组成', '药味数', '剂数', '用法', '医嘱', '病案夹'].concat(HIST.map(h => h.label))];
     list.forEach(v => {
       const p = P(v.patientId) || {}, a = p.id ? ageOf(p) : null, has = v.rx.herbs.length;
-      rows.push([dTime(v.date), p.name || '', p.gender || '', a == null ? '' : a, v.type, v.pregnant ? '是' : '', v.chief, v.hpi, v.symptoms.join('、'), v.tongueBody.join('、'), v.tongueCoat.join('、'), v.pulse.join('、'), v.exam, v.labs || '', v.disease, v.syndrome, v.western, v.method, v.effect || '', v.rx.formula,
+      rows.push([dTime(v.date), p.name || '', p.mrn || '', p.gender || '', a == null ? '' : a, v.type, v.pregnant ? '是' : '', v.chief, v.hpi, v.symptoms.join('、'), v.tongueBody.join('、'), v.tongueCoat.join('、'), v.pulse.join('、'), v.exam, v.labs || '', v.disease, v.syndrome, v.western, v.method, v.effect || '', v.rx.formula,
         v.rx.herbs.map(h => h.name + h.dose + h.unit + (h.note ? '(' + h.note + ')' : '')).join('、'), has, has ? v.rx.doses : '', has ? v.rx.usage : '', v.advice, (v.tags || []).join('、')].concat(HIST.map(h => p[h.k] || '')));
     });
     download((fname || '病历表') + '_' + dOnly(new Date()) + '.csv', csv(rows), 'text/csv;charset=utf-8');
