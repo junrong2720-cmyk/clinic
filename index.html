@@ -139,6 +139,16 @@ dl.info dd{margin:0;word-break:break-word}
 .ph-tl>div{flex:none;max-width:300px}
 .ph-tl .cap{font-size:12px;color:var(--ink2);margin-top:6px;font-variant-numeric:tabular-nums}
 .filt{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.case-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.case-card{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--dai);border-radius:6px;padding:14px 16px;cursor:pointer;min-width:0}
+.case-card:hover{border-color:var(--dai);background:#FAF6EA}
+.case-card b{font-size:16px;letter-spacing:.04em;word-break:break-word}
+.case-card .case-n{color:var(--ink2);font-size:13px;font-variant-numeric:tabular-nums}
+.case-card.none{border-left-color:var(--line);opacity:.8}
+.case-sum p{font-size:13px;line-height:1.8}
+.case-sum p b{font-weight:400;color:var(--ink3);margin-right:8px}
+.case-pt header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:10px}
+.case-pt h2{margin:0;font-size:16px}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 16px;align-items:start}
 table.list.stat{min-width:0}
 table.stat .num{text-align:right}
@@ -218,8 +228,8 @@ table.stat .num{text-align:right}
 .tl-d{font-variant-numeric:tabular-nums;color:var(--ink2);font-size:13px}
 
 /* 知识库 */
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
-.tabs a{padding:8px 16px;text-decoration:none;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs{overflow-x:auto;scrollbar-width:none;display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs a{white-space:nowrap;flex:none;padding:8px 16px;text-decoration:none;color:var(--ink2);border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a.on{color:var(--dai-d);border-color:var(--dai);font-weight:700}
 .lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
 .lib .card{margin:0}
@@ -313,6 +323,7 @@ table.stat .num{text-align:right}
       <a href="#dashboard" data-nav="dashboard">工作台</a>
       <a href="#consult" data-nav="consult">接诊</a>
       <a href="#patients" data-nav="patients">患者档案</a>
+      <a href="#cases" data-nav="cases">病案分类</a>
       <a href="#records" data-nav="records">病历统计</a>
       <a href="#library" data-nav="library">方剂与证型</a>
       <a href="#settings" data-nav="settings">设置与备份</a>
@@ -330,7 +341,7 @@ table.stat .num{text-align:right}
 <datalist id="herb-list"></datalist>
 <datalist id="disease-list"></datalist>
 <!-- 每次更新程序时把 v 改掉，保证两个文件一起刷新，不会新旧混用 -->
-<script src="js/data.js?v=20261123a"></script>
-<script src="js/app.js?v=20261123a"></script>
+<script src="js/data.js?v=20261207a"></script>
+<script src="js/app.js?v=20261207a"></script>
 </body>
 </html>

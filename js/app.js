@@ -832,12 +832,14 @@
     const sec = (t, c) => c ? '<h3>' + t + '</h3><p>' + esc(c) + '</p>' : '';
     const four = fourText(v);
     return '<header class="head"><div><h1>门诊病历' + (v.demo ? ' <span class="tag gray">示例</span>' : '') + '</h1><p class="sub"><a class="link" href="#patient/' + p.id + '">' + esc(p.name) + '</a> / ' + dTime(v.date) + ' ' + v.type + '</p></div>' +
-      '<div class="acts"><button class="btn danger" data-act="visit-del" data-id="' + v.id + '">删除</button><button class="btn" data-act="go" data-to="consult/' + p.id + '/edit/' + v.id + '">修改</button><button class="btn" data-act="go" data-to="consult/' + p.id + '/copy">复诊（沿用）</button><button class="btn" data-act="print" data-id="' + v.id + '" data-mode="record">打印病历</button><button class="btn" data-act="print" data-id="' + v.id + '" data-mode="rx">打印处方笺</button>' + (v.rx.herbs.length ? '<button class="btn primary" data-act="sheet-img" data-id="' + v.id + '" data-mode="rx">处方图片</button><button class="btn primary" data-act="send-patient" data-id="' + v.id + '">发给患者</button>' : '') + '</div></header>' +
+      '<div class="acts"><button class="btn danger" data-act="visit-del" data-id="' + v.id + '">删除</button><button class="btn" data-act="go" data-to="consult/' + p.id + '/edit/' + v.id + '">修改</button><button class="btn" data-act="go" data-to="consult/' + p.id + '/copy">复诊（沿用）</button><button class="btn" data-act="print" data-id="' + v.id + '" data-mode="record">打印病历</button><button class="btn" data-act="tag-form" data-id="' + v.id + '">加入病案夹</button><button class="btn" data-act="print" data-id="' + v.id + '" data-mode="rx">打印处方笺</button>' + (v.rx.herbs.length ? '<button class="btn primary" data-act="sheet-img" data-id="' + v.id + '" data-mode="rx">处方图片</button><button class="btn primary" data-act="send-patient" data-id="' + v.id + '">发给患者</button>' : '') + '</div></header>' +
       '<section class="card"><h2>患者</h2>' + (p.id ? patientInfo(p) : '<p class="muted">患者档案已删除</p>') + '</section>' +
       '<section class="card rec"><h2>病历' + (v.pregnant ? ' <span class="tag zhu">妊娠期</span>' : '') + '</h2>' + sec('主诉', v.chief) + sec('现病史', v.hpi) + sec('四诊', four) + photoSec(v) + sec('四诊补充', v.exam) + labSec(v) + sec('上次治疗的疗效', v.effect) +
       '<h3>诊断</h3><p>' + esc([v.disease && '中医：' + v.disease, v.syndrome && '证型：' + v.syndrome, v.western && '西医：' + v.western].filter(Boolean).join('　') || '—') + '</p>' + sec('治法', v.method) +
       '<h3>处方' + (v.rx.formula ? '　' + esc(v.rx.formula) : '') + '</h3>' + (v.rx.herbs.length ? '<div class="herbs">' + v.rx.herbs.map(h => '<span>' + herbLabel(h) + '</span>').join('') + '</div><p>共 ' + v.rx.herbs.length + ' 味 × ' + v.rx.doses + ' 剂　' + esc(v.rx.usage) + '</p>' : '<p class="muted">未开方</p>') +
-      sec('医嘱', v.advice) + '</section>';
+      sec('医嘱', v.advice) +
+      ((v.tags || []).length ? '<h3>病案夹</h3><p class="chips">' + v.tags.map(t => '<button type="button" class="chip" data-act="go" data-to="' + esc(caseHref('tag', t)) + '">' + esc(t) + '</button>').join('') + '</p>' : '') +
+      '</section>';
   }
   // 名字水印：斜着平铺的淡色文字。默认用医师姓名，可在设置里改或关掉
   const wmText = () => { const s = db.settings; return s.wm === false ? '' : String(s.wmText || s.doctor || s.clinic || '').trim().slice(0, 20); };
@@ -1486,6 +1488,130 @@
         : '<p>仓库 <b>' + esc(c.owner + '/' + c.repo) + '</b>　<span id="sync-status"' + (syncMsg.err ? ' class="allergy"' : '') + '>' + esc(syncMsg.msg) + '</span></p><p class="fine" style="margin-top:4px">上次成功同步：' + (c.lastSync ? dTime(c.lastSync) : '还没有') + '。保存病历后会自动同步，另外每 3 分钟检查一次。</p><div class="acts" style="margin-top:12px"><button class="btn" data-act="sync-now">立即同步</button><button class="btn danger" data-act="sync-off">断开同步</button></div>') + '</section>';
   }
 
+  /* ---------- 病案分类：按中医病名 / 证型 / 西医诊断自动归类，加上自建的「病案夹」 ----------
+     病案夹记在病历自己的 tags 上，跟着病历一起加密、同步，不需要另外的存储 */
+  const NONE = '~none';
+  const splitNames = t => String(t || '').split(/[、，,；;／\/]+/).map(x => x.trim()).filter(Boolean);
+  const CASE_MODES = {
+    dz: { label: '中医病名', of: v => splitNames(v.disease), none: '未填病名' },
+    sy: { label: '证型', of: v => splitNames(v.syndrome), none: '未填证型' },
+    wx: { label: '西医诊断', of: v => splitNames(v.western), none: '未填西医诊断' },
+    tag: { label: '我的病案夹', of: v => (v.tags || []).slice(), none: null }
+  };
+  const allTags = () => Array.from(new Set(db.visits.flatMap(v => v.tags || []))).sort((a, b) => a.localeCompare(b, 'zh'));
+  function caseGroups(mode) {
+    const m = CASE_MODES[mode], map = new Map();
+    db.visits.forEach(v => {
+      let keys = m.of(v);
+      if (!keys.length) { if (!m.none) return; keys = [NONE]; }
+      Array.from(new Set(keys)).forEach(k => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); });
+    });
+    return Array.from(map, x => ({ key: x[0], name: x[0] === NONE ? m.none : x[0], visits: x[1].sort(byDateDesc), patients: new Set(x[1].map(v => v.patientId)).size }))
+      .sort((a, b) => (a.key === NONE) - (b.key === NONE) || b.patients - a.patients || b.visits.length - a.visits.length || a.name.localeCompare(b.name, 'zh'));
+  }
+  // 路由里会整体解码一次，所以名字要编码两次，名字里有「/」也不会出错
+  const caseHref = (mode, key) => 'cases/' + mode + '/' + encodeURIComponent(encodeURIComponent(key));
+  function caseCards(mode, q) {
+    q = (q || '').trim();
+    const gs = caseGroups(mode).filter(g => !q || g.name.indexOf(q) >= 0);
+    if (!gs.length) return '<p class="empty" style="grid-column:1/-1">' + (q ? '没有匹配的分类' : mode === 'tag' ? '还没有病案夹。打开任意一份病历，点「加入病案夹」就能新建。' : '还没有病历') + '</p>';
+    return gs.map(g => {
+      const top = tally(g.visits.map(v => v.rx.formula)).slice(0, 2).map(x => x[0]).join('、');
+      return '<button type="button" class="case-card' + (g.key === NONE ? ' none' : '') + '" data-act="go" data-to="' + esc(caseHref(mode, g.key)) + '"><b>' + esc(g.name) + '</b>' +
+        '<span class="case-n">' + g.patients + ' 位患者 · ' + g.visits.length + ' 次就诊</span>' +
+        '<span class="fine">最近 ' + dOnly(g.visits[0].date) + (top ? '　常用：' + esc(top) : '') + '</span></button>';
+    }).join('');
+  }
+  function vCases(mode) {
+    mode = CASE_MODES[mode] ? mode : 'dz';
+    return '<header class="head"><div><h1>病案分类</h1><p class="sub">按病名、证型、西医诊断自动归类；也可以建自己的病案夹。点进去看这一类的全部患者和病历。</p></div>' +
+      '<div class="acts"><input id="cq" type="search" data-mode="' + mode + '" placeholder="搜索分类名" style="width:200px"></div></header>' +
+      '<div class="tabs">' + Object.keys(CASE_MODES).map(k => '<a href="#cases/' + k + '" class="' + (k === mode ? 'on' : '') + '">' + CASE_MODES[k].label + (k === 'tag' ? '（' + allTags().length + '）' : '') + '</a>').join('') + '</div>' +
+      '<div class="case-grid" id="case-grid">' + caseCards(mode, '') + '</div>';
+  }
+  function vCase(mode, key) {
+    const m = CASE_MODES[mode]; if (!m) return vCases('dz');
+    const g = caseGroups(mode).find(x => x.key === key);
+    const name = key === NONE ? m.none : key;
+    if (!g) return '<header class="head"><div><h1>' + esc(name) + '</h1><p class="sub"><a class="link" href="#cases/' + mode + '">病案分类</a> / ' + m.label + '</p></div></header><p class="empty">这一类下面已经没有病历了。</p>';
+    const byP = new Map();
+    g.visits.forEach(v => { if (!byP.has(v.patientId)) byP.set(v.patientId, []); byP.get(v.patientId).push(v); });
+    const rxs = g.visits.filter(v => v.rx.herbs.length);
+    const herbs = tally(rxs.flatMap(v => Array.from(new Set(v.rx.herbs.map(h => h.name.trim()))))).slice(0, 10).map(x => x[0] + ' ' + x[1]);
+    const line = (t, arr) => arr.length ? '<p><b>' + t + '</b>' + arr.map(esc).join('、') + '</p>' : '';
+    const ctrl = mode === 'tag' ? '<button class="btn" data-act="tag-rename" data-k="' + esc(key) + '">改名</button><button class="btn danger" data-act="tag-drop" data-k="' + esc(key) + '">删除这个病案夹</button>'
+      : key !== NONE ? '<button class="btn" data-act="case-rename" data-mode="' + mode + '" data-k="' + esc(key) + '">改名或合并</button>' : '';
+    return '<header class="head"><div><h1>' + esc(name) + '</h1><p class="sub"><a class="link" href="#cases/' + mode + '">病案分类</a> / ' + m.label + '</p></div>' +
+      '<div class="acts">' + ctrl + '<button class="btn primary" data-act="case-csv" data-mode="' + mode + '" data-k="' + esc(key) + '">导出这一类（CSV）</button></div></header>' +
+      '<p class="sum"><b>' + byP.size + '</b> 位患者<i></i><b>' + g.visits.length + '</b> 次就诊<i></i><b>' + rxs.length + '</b> 张处方<i></i>' + dOnly(g.visits[g.visits.length - 1].date) + ' 至 ' + dOnly(g.visits[0].date) + '</p>' +
+      '<section class="card case-sum">' +
+      (mode !== 'dz' ? line('病名', tally(g.visits.flatMap(v => splitNames(v.disease))).slice(0, 5).map(x => x[0] + ' ' + x[1])) : '') +
+      (mode !== 'sy' ? line('证型', tally(g.visits.flatMap(v => splitNames(v.syndrome))).slice(0, 5).map(x => x[0] + ' ' + x[1])) : '') +
+      line('常用方', tally(g.visits.map(v => v.rx.formula)).slice(0, 5).map(x => x[0] + ' ' + x[1])) +
+      line('高频药物', herbs) +
+      '<p class="fine">数字是出现的次数。想看更细的用药规律，可以导出 CSV。</p></section>' +
+      Array.from(byP, x => {
+        const pt = P(x[0]) || { id: '', name: '（已删除）', gender: '' }, vs = x[1];
+        return '<section class="card case-pt"><header><h2>' + (pt.id ? '<a class="link" href="#patient/' + pt.id + '">' + esc(pt.name) + '</a>' : esc(pt.name)) + '</h2><span class="muted">' + esc(pt.gender || '') + (pt.id ? ' · ' + ageText(pt) : '') + '　' + vs.length + ' 次就诊</span></header>' +
+          visitTable(vs, false) + '</section>';
+      }).join('');
+  }
+  function caseVisits(mode, key) { const g = caseGroups(mode).find(x => x.key === key); return g ? g.visits : []; }
+  function tagForm(v) {
+    const tags = allTags(), mine = v.tags || [];
+    const same = v.disease ? db.visits.filter(x => x.id !== v.id && x.patientId === v.patientId && splitNames(x.disease).some(n => splitNames(v.disease).indexOf(n) >= 0)) : [];
+    openModal('<h2>加入病案夹</h2><form id="tagf" data-id="' + v.id + '" autocomplete="off"><div style="display:flex;flex-direction:column;gap:10px">' +
+      (tags.length ? tags.map((t, i) => '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="t" id="tag-' + i + '" value="' + esc(t) + '"' + (mine.indexOf(t) >= 0 ? ' checked' : '') + '>' + esc(t) + '</label>').join('') : '<p class="fine">还没有病案夹，在下面起个名字就会新建。</p>') +
+      '<label class="f"><span>新建病案夹（可选）</span><input type="text" name="nw" id="tag-new" placeholder="如：失眠跟诊、论文病例" maxlength="30"></label>' +
+      (same.length ? '<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="same" id="tag-same" checked style="margin-top:5px"><span>同时把这位患者同病名的另外 ' + same.length + ' 次就诊也放进勾选的病案夹</span></label>' : '') +
+      '</div><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">保存</button></div></form>');
+  }
+  function saveTags(form) {
+    const v = V(form.dataset.id); if (!v) return;
+    const f = new FormData(form), nw = String(f.get('nw') || '').trim().replace(/[\/／]/g, '-');
+    const picked = f.getAll('t').map(String).concat(nw ? [nw] : []);
+    const before = new Set(v.tags || []);
+    const added = picked.filter(t => !before.has(t)), removed = Array.from(before).filter(t => picked.indexOf(t) < 0);
+    const targets = [v].concat(f.get('same') && v.disease ? db.visits.filter(x => x.id !== v.id && x.patientId === v.patientId && splitNames(x.disease).some(n => splitNames(v.disease).indexOf(n) >= 0)) : []);
+    let n = 0;
+    targets.forEach((x, i) => {
+      const cur = new Set(x.tags || []), size = cur.size, had = JSON.stringify(Array.from(cur).sort());
+      added.forEach(t => cur.add(t));
+      if (i === 0) removed.forEach(t => cur.delete(t));   // 取消勾选只影响这一份病历
+      const next = Array.from(cur).sort((a, b) => a.localeCompare(b, 'zh'));
+      if (JSON.stringify(next.slice().sort()) !== had || cur.size !== size) { if (next.length) x.tags = next; else delete x.tags; touch(x); n++; }
+    });
+    save(); closeModal(); route();
+    toast(n ? '已更新 ' + n + ' 份病历的病案夹' : '没有变化');
+  }
+  // 批量改名：病名 / 证型 / 西医诊断里的某个名字，或病案夹名字
+  function renameAll(mode, from, to) {
+    let n = 0;
+    db.visits.forEach(v => {
+      if (mode === 'tag') {
+        if (!(v.tags || []).some(t => t === from)) return;
+        v.tags = Array.from(new Set(v.tags.map(t => t === from ? to : t).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'zh'));
+        if (!v.tags.length) delete v.tags;
+      } else {
+        const field = { dz: 'disease', sy: 'syndrome', wx: 'western' }[mode], names = splitNames(v[field]);
+        if (names.indexOf(from) < 0) return;
+        v[field] = Array.from(new Set(names.map(x => x === from ? to : x))).join('、');
+      }
+      touch(v); n++;
+    });
+    save();
+    return n;
+  }
+  function renameForm(mode, key) {
+    const m = CASE_MODES[mode], others = caseGroups(mode).filter(g => g.key !== key && g.key !== NONE).map(g => g.name);
+    const n = caseVisits(mode, key).length;
+    openModal('<h2>' + (mode === 'tag' ? '病案夹改名' : m.label + '改名或合并') + '</h2><form id="renf" data-mode="' + mode + '" data-k="' + esc(key) + '" autocomplete="off">' +
+      '<p class="fine" style="margin-bottom:10px">会把 ' + n + ' 份病历里的「' + esc(key) + '」改成新名字。' + (mode === 'tag' ? '' : '新名字如果已经存在，就等于把两类合并成一类，比如把「胃脘痛」并入「胃痛」。') + '</p>' +
+      '<label class="f req"><span>新名字</span><input type="text" name="to" id="ren-to" list="ren-list" required maxlength="30" value="' + esc(key) + '"></label>' +
+      '<datalist id="ren-list">' + others.map(o => '<option value="' + esc(o) + '">').join('') + '</datalist>' +
+      '<div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">确定</button></div></form>');
+  }
+
   /* ---------- 病历统计 ---------- */
   const rq = { kw: '', from: '', to: '' };
   function filteredVisits() {
@@ -1496,7 +1622,7 @@
       if (rq.to && day > rq.to) return false;
       if (!kw) return true;
       const p = P(v.patientId);
-      return [(p && p.name) || '', v.chief, v.disease, v.syndrome, v.western, v.rx.formula, v.rx.herbs.map(h => h.name).join(' '), v.symptoms.join(' '), v.hpi, v.labs || ''].join(' ').toLowerCase().indexOf(kw) >= 0;
+      return [(p && p.name) || '', v.chief, v.disease, v.syndrome, v.western, v.rx.formula, v.rx.herbs.map(h => h.name).join(' '), v.symptoms.join(' '), v.hpi, v.labs || '', (v.tags || []).join(' ')].join(' ').toLowerCase().indexOf(kw) >= 0;
     }).sort(byDateDesc);
   }
   const tally = arr => { const m = new Map(); arr.forEach(x => { if (x) m.set(x, (m.get(x) || 0) + 1); }); return Array.from(m).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh')); };
@@ -1542,16 +1668,16 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   const csv = rows => '﻿' + rows.map(r => r.map(c => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
-  function csvVisits() {
-    const list = filteredVisits().reverse();
+  function csvVisits(only, fname) {
+    const list = (only || filteredVisits()).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
     if (!list.length) { toast('没有可导出的病历', true); return; }
-    const rows = [['就诊时间', '姓名', '性别', '年龄', '初复诊', '妊娠期', '主诉', '现病史', '症状', '舌质', '舌苔', '脉象', '四诊补充', '辅助检查', '中医病名', '证型', '西医诊断', '治法', '上次疗效', '方名', '药物组成', '药味数', '剂数', '用法', '医嘱']];
+    const rows = [['就诊时间', '姓名', '性别', '年龄', '初复诊', '妊娠期', '主诉', '现病史', '症状', '舌质', '舌苔', '脉象', '四诊补充', '辅助检查', '中医病名', '证型', '西医诊断', '治法', '上次疗效', '方名', '药物组成', '药味数', '剂数', '用法', '医嘱', '病案夹']];
     list.forEach(v => {
       const p = P(v.patientId) || {}, a = p.id ? ageOf(p) : null, has = v.rx.herbs.length;
       rows.push([dTime(v.date), p.name || '', p.gender || '', a == null ? '' : a, v.type, v.pregnant ? '是' : '', v.chief, v.hpi, v.symptoms.join('、'), v.tongueBody.join('、'), v.tongueCoat.join('、'), v.pulse.join('、'), v.exam, v.labs || '', v.disease, v.syndrome, v.western, v.method, v.effect || '', v.rx.formula,
-        v.rx.herbs.map(h => h.name + h.dose + h.unit + (h.note ? '(' + h.note + ')' : '')).join('、'), has, has ? v.rx.doses : '', has ? v.rx.usage : '', v.advice]);
+        v.rx.herbs.map(h => h.name + h.dose + h.unit + (h.note ? '(' + h.note + ')' : '')).join('、'), has, has ? v.rx.doses : '', has ? v.rx.usage : '', v.advice, (v.tags || []).join('、')]);
     });
-    download('病历表_' + dOnly(new Date()) + '.csv', csv(rows), 'text/csv;charset=utf-8');
+    download((fname || '病历表') + '_' + dOnly(new Date()) + '.csv', csv(rows), 'text/csv;charset=utf-8');
     toast('已导出 ' + list.length + ' 份病历');
   }
   function csvMatrix() {
@@ -1596,6 +1722,7 @@
     }
     else if (view === 'visit') { html = V(a) ? vVisit(V(a)) : missing; nav = 'patients'; }
     else if (view === 'records') html = vRecords();
+    else if (view === 'cases') html = b != null ? vCase(a, decodeURIComponent(b)) : vCases(a);
     else if (view === 'library') html = vLibrary(a);
     else if (view === 'settings') html = vSettings();
     else { html = vDashboard(); nav = 'dashboard'; }
@@ -1746,7 +1873,15 @@
       const f = db.myFormulas.find(x => x.id === el.dataset.id);
       confirmBox('删除常用方', '<p>将删除常用方「' + esc(f.name) + '」，已保存的病历不受影响。</p>', '删除', () => { bury(f.id); db.myFormulas = db.myFormulas.filter(x => x.id !== f.id); save(); closeModal(); toast('已删除'); route(); }, true);
     },
-    'csv-visits': csvVisits,
+    'csv-visits': () => csvVisits(),
+    'case-csv': el => csvVisits(caseVisits(el.dataset.mode, el.dataset.k), (CASE_MODES[el.dataset.mode] || {}).label + '_' + (el.dataset.k === NONE ? '未填' : el.dataset.k)),
+    'tag-form': el => tagForm(V(el.dataset.id)),
+    'case-rename': el => renameForm(el.dataset.mode, el.dataset.k),
+    'tag-rename': el => renameForm('tag', el.dataset.k),
+    'tag-drop': el => {
+      const k = el.dataset.k, n = caseVisits('tag', k).length;
+      confirmBox('删除病案夹', '<p>会把「' + esc(k) + '」从 ' + n + ' 份病历上拿掉。病历本身不会删除。</p>', '删除病案夹', () => { renameAll('tag', k, ''); closeModal(); toast('已删除病案夹'); go('cases/tag'); }, true);
+    },
     'csv-matrix': csvMatrix,
     'rq-clear': () => { rq.kw = rq.from = rq.to = ''; route(); }
   };
@@ -1777,6 +1912,7 @@
       renderRxMeta(); queueSave();
     } else if (t.id === 'pq') $('#plist').innerHTML = patientRows(t.value, !!t.dataset.pick);
     else if (t.id === 'lq') $('#lib').innerHTML = libList(t.dataset.tab, t.value);
+    else if (t.id === 'cq') $('#case-grid').innerHTML = caseCards(t.dataset.mode, t.value);
     else if (t.id.indexOf('rq-') === 0) { rq[t.id.slice(3)] = t.value; $('#rec-body').innerHTML = recBody(); }
     else if (t.dataset.set) { db.settings[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.value; db.settings.u = Date.now(); queueSave(); queueSync(2500); }
     else if (t.id === 'pf-birth' && t.value) $('#pf-age').value = ageOf({ birth: t.value });
@@ -1830,6 +1966,15 @@
       if (!n) return;
       db.draft = draft; save(); route();   // 重新画接诊页，导入的内容全部显示出来
       toast('已导入 ' + n + ' 项，请按本次情况修改');
+    }
+    else if (e.target.id === 'tagf') { e.preventDefault(); saveTags(e.target); }
+    else if (e.target.id === 'renf') {
+      e.preventDefault();
+      const mode = e.target.dataset.mode, from = e.target.dataset.k, to = String(new FormData(e.target).get('to')).trim().replace(/[\/／]/g, '-');
+      if (!to) { toast('请填写新名字', true); return; }
+      if (to === from) { closeModal(); return; }
+      const n = renameAll(mode, from, to);
+      closeModal(); toast('已改 ' + n + ' 份病历'); go(caseHref(mode, to));
     }
     else if (e.target.id === 'rxtf') {
       e.preventDefault(); snapRx();
