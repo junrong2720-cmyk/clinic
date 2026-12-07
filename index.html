@@ -145,6 +145,13 @@ dl.info dd{margin:0;word-break:break-word}
 .case-card b{font-size:16px;letter-spacing:.04em;word-break:break-word}
 .case-card .case-n{color:var(--ink2);font-size:13px;font-variant-numeric:tabular-nums}
 .case-card.none{border-left-color:var(--line);opacity:.8}
+.pick-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.pick-list{max-height:min(52vh,460px);overflow:auto;border:1px solid var(--line);border-radius:5px}
+.pick-row{display:grid;grid-template-columns:20px 86px 70px minmax(0,1fr) minmax(0,1.2fr);gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line2);cursor:pointer;font-size:13px}
+.pick-row:last-child{border-bottom:0}
+.pick-row:hover{background:#FAF6EA}
+.pick-row span,.pick-row b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.pick-row{grid-template-columns:20px auto minmax(0,1fr)}.pick-row .muted{grid-column:2/-1}.pick-row span:nth-of-type(2){grid-column:2/-1}}
 .case-sum p{font-size:13px;line-height:1.8}
 .case-sum p b{font-weight:400;color:var(--ink3);margin-right:8px}
 .case-pt header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:10px}
@@ -341,7 +348,7 @@ table.stat .num{text-align:right}
 <datalist id="herb-list"></datalist>
 <datalist id="disease-list"></datalist>
 <!-- 每次更新程序时把 v 改掉，保证两个文件一起刷新，不会新旧混用 -->
-<script src="js/data.js?v=20261207a"></script>
-<script src="js/app.js?v=20261207a"></script>
+<script src="js/data.js?v=20261207b"></script>
+<script src="js/app.js?v=20261207b"></script>
 </body>
 </html>
