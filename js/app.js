@@ -497,8 +497,23 @@
       '<div class="acts"><input id="pq" type="search" placeholder="搜索姓名 / 电话" data-pick="' + (pick ? 1 : '') + '" style="width:200px"><button class="btn primary" data-act="patient-form" data-then="' + (pick ? 'consult' : '') + '">新建患者</button></div></header>' +
       '<section class="card"><div id="plist">' + patientRows('', pick) + '</div></section>';
   }
+  const HIST = [
+    { k: 'history', label: '既往史', short: '既往', ph: '既往疾病、手术外伤、输血、长期用药等' },
+    { k: 'personal', label: '个人史', short: '个人', ph: '吸烟饮酒、作息、饮食偏好、职业、居住环境等' },
+    { k: 'marital', label: '婚育史', short: '婚育', ph: '婚否、生育情况（孕 _ 产 _）、配偶健康等' },
+    { k: 'menses', label: '月经史', short: '月经', ph: '初潮年龄、周期、经期、经量、末次月经、绝经年龄等', female: true },
+    { k: 'family', label: '家族史', short: '家族', ph: '直系亲属主要疾病、遗传病等' }
+  ];
+  const histFields = p => HIST.filter(h => !h.female || p.gender !== '男' || p[h.k]);
+  // 已填的病史一项一行；没填的合在一行「补充：个人史 家族史…」
+  function histRows(p) {
+    const fs = histFields(p), done = fs.filter(h => p[h.k]), todo = fs.filter(h => !p[h.k]);
+    const btn = (h, t) => p.id ? '<button type="button" class="link" data-act="hist-form" data-id="' + p.id + '" data-f="' + h.k + '">' + t + '</button>' : '';
+    return done.map(h => '<div class="hist"><dt>' + h.label + '</dt><dd>' + esc(p[h.k]) + ' ' + btn(h, '编辑') + '</dd></div>').join('') +
+      (todo.length && p.id ? '<div class="hist"><dt>' + (done.length ? '补充病史' : '病史') + '</dt><dd class="hist-add">' + todo.map(h => btn(h, '+ ' + h.label)).join('') + '</dd></div>' : '');
+  }
   function patientInfo(p) {
-    return '<dl class="info"><div><dt>性别 / 年龄</dt><dd>' + esc(p.gender) + ' · ' + ageText(p) + (p.birth ? '（' + esc(p.birth) + '）' : '') + '</dd></div><div><dt>电话</dt><dd>' + esc(p.phone || '—') + '</dd></div><div><dt>过敏史</dt><dd>' + (p.allergy ? '<span class="allergy">' + esc(p.allergy) + '</span>' : '无') + '</dd></div><div class="hist"><dt>既往史</dt><dd>' + (p.history ? esc(p.history) : '<span class="muted">未填写</span>') + (p.id ? ' <button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">' + (p.history ? '编辑' : '添加既往史') + '</button>' : '') + '</dd></div>' + (p.note ? '<div><dt>备注</dt><dd>' + esc(p.note) + '</dd></div>' : '') + '</dl>';
+    return '<dl class="info"><div><dt>性别 / 年龄</dt><dd>' + esc(p.gender) + ' · ' + ageText(p) + (p.birth ? '（' + esc(p.birth) + '）' : '') + '</dd></div><div><dt>电话</dt><dd>' + esc(p.phone || '—') + '</dd></div><div><dt>过敏史</dt><dd>' + (p.allergy ? '<span class="allergy">' + esc(p.allergy) + '</span>' : '无') + '</dd></div>' + histRows(p) + (p.note ? '<div><dt>备注</dt><dd>' + esc(p.note) + '</dd></div>' : '') + '</dl>';
   }
   function vPatient(p) {
     const vs = visitsOf(p.id);
@@ -519,6 +534,8 @@
       '<label class="f"><span>电话</span><input type="tel" name="phone" id="pf-phone" value="' + esc(p.phone || '') + '"></label>' +
       '<label class="f"><span>过敏史</span><input type="text" name="allergy" id="pf-allergy" placeholder="无则留空" value="' + esc(p.allergy || '') + '"></label>' +
       '<label class="f span2"><span>既往史</span><textarea name="history" id="pf-history" rows="3" placeholder="既往疾病、手术外伤、输血、长期用药等">' + esc(p.history || '') + '</textarea></label>' +
+      '<details class="span2 pf-more"' + (HIST.some(h => h.k !== 'history' && p[h.k]) ? ' open' : '') + '><summary>更多病史（个人史、婚育史、月经史、家族史）</summary><div class="g2" style="margin-top:10px">' +
+      HIST.filter(h => h.k !== 'history').map(h => '<label class="f span2"><span>' + h.label + (h.female ? '（女性）' : '') + '</span><textarea name="' + h.k + '" id="pf-' + h.k + '" rows="2" placeholder="' + h.ph + '">' + esc(p[h.k] || '') + '</textarea></label>').join('') + '</div></details>' +
       '<label class="f span2"><span>备注</span><input type="text" name="note" id="pf-note" value="' + esc(p.note || '') + '"></label>' +
       '</div><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">' + (then === 'consult' ? '保存并接诊' : '保存') + '</button></div></form>');
   }
@@ -529,7 +546,7 @@
     const p = id ? P(id) : { id: uid(), createdAt: new Date().toISOString() };
     touch(p); p.name = name; p.gender = f.get('gender'); p.birth = f.get('birth') || '';
     p.birthYear = !p.birth && f.get('age') !== '' ? new Date().getFullYear() - Number(f.get('age')) : null;
-    p.phone = String(f.get('phone')).trim(); p.allergy = String(f.get('allergy')).trim(); p.history = String(f.get('history')).trim(); p.note = String(f.get('note')).trim();
+    p.phone = String(f.get('phone')).trim(); p.allergy = String(f.get('allergy')).trim(); HIST.forEach(h => { const val = String(f.get(h.k) || '').trim(); if (val) p[h.k] = val; else delete p[h.k]; }); p.note = String(f.get('note')).trim();
     if (!id) db.patients.push(p);
     save(); closeModal(); toast(id ? '资料已更新' : '患者已建档');
     go(form.dataset.then === 'consult' ? 'consult/' + p.id : 'patient/' + p.id);
@@ -591,7 +608,7 @@
     return '<header class="head"><div><h1>' + (d.id ? '修改病历' : '接诊') + '</h1><p class="sub"><a class="link" href="#patient/' + p.id + '">' + esc(p.name) + '</a> / ' + (d.id ? '修改 ' + dOnly(d.date) + ' 的病历' : '新病历（自动存草稿）') + '</p></div></header>' +
       '<div class="consult' + (four ? '' : ' nofour') + '">' +
       '<section class="card ptbar"><span class="nm">' + esc(p.name) + '</span><span>' + esc(p.gender) + ' · ' + ageText(p) + '</span>' +
-      (p.allergy ? '<span class="allergy">过敏：' + esc(p.allergy) + '</span>' : '') + '<span class="muted pt-hist">' + (p.history ? '既往：' + esc(p.history) + ' <button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">编辑</button>' : '<button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">添加既往史</button>') + '</span>' +
+      (p.allergy ? '<span class="allergy">过敏：' + esc(p.allergy) + '</span>' : '') + '<span class="muted pt-hist">' + histFields(p).filter(h => p[h.k]).map(h => h.short + '：' + esc(p[h.k])).join('<br>') + ' <button type="button" class="link" data-act="hist-form" data-id="' + p.id + '">' + (histFields(p).some(h => p[h.k]) ? '编辑病史' : '添加病史') + '</button></span>' +
       '<label>就诊<select data-bind="type" id="c-type" style="width:auto"><option' + (d.type === '初诊' ? ' selected' : '') + '>初诊</option><option' + (d.type === '复诊' ? ' selected' : '') + '>复诊</option></select></label>' +
       '<label>时间<input type="datetime-local" data-bind="date" id="c-date" value="' + local + '"></label>' +
       (p.gender === '女' ? '<label><input type="checkbox" data-bind="pregnant" id="c-preg"' + (d.pregnant ? ' checked' : '') + '>妊娠期</label>' : '') + '</section>' + prevCard(prev, d) +
@@ -892,7 +909,7 @@
       '<div class="rp-sec"><b>用法</b>共 ' + v.rx.herbs.length + ' 味，' + v.rx.doses + ' 剂。' + esc(v.rx.usage) + '</div>';
     const html = head + (mode === 'rx'
       ? (q => sec('诊断', q.dx) + sec('治法', q.m) + sec('方名', q.f))(rxParts(v)) + rp + sec('医嘱', v.advice)
-      : sec('主诉', v.chief) + sec('现病史', v.hpi) + (p.history ? sec('既往史', p.history) : '') + sec('四诊', four) + sec('辅助检查', v.labs) + sec('诊断', dx) + sec('治法', v.method) + (v.rx.herbs.length ? '<div class="rp-sec"><b>处方</b>' + esc(v.rx.formula) + '</div>' + rp : '') + sec('医嘱', v.advice)) +
+      : sec('主诉', v.chief) + sec('现病史', v.hpi) + HIST.map(h => p[h.k] ? sec(h.label, p[h.k]) : '').join('') + sec('四诊', four) + sec('辅助检查', v.labs) + sec('诊断', dx) + sec('治法', v.method) + (v.rx.herbs.length ? '<div class="rp-sec"><b>处方</b>' + esc(v.rx.formula) + '</div>' + rp : '') + sec('医嘱', v.advice)) +
       '<div class="rp-foot"><span>医师：' + esc(s.doctor || '') + (s.doctor ? '' : '＿＿＿＿＿＿') + '</span></div>';
     // 打印区和预览各用一个 pattern id：打印区平时是隐藏的，共用 id 会让预览里的水印画不出来
     const hasBg = bgStyle() !== 'none';
@@ -914,7 +931,7 @@
     const info = ['姓名：' + p.name, '性别：' + p.gender, '年龄：' + (p.id ? ageText(p) : ''), '日期：' + dOnly(v.date), v.type].concat(p.allergy ? ['过敏史：' + p.allergy] : [], v.pregnant ? ['妊娠期'] : []);
     const rq = rxParts(v);
     const before = mode === 'rx' ? [['诊断', rq.dx], ['治法', rq.m], ['方名', rq.f]]
-      : [['主诉', v.chief], ['现病史', v.hpi], ['既往史', p.history], ['四诊', [fourText(v), v.exam].filter(Boolean).join('；')], ['辅助检查', v.labs], ['诊断', dx], ['治法', v.method]];
+      : [['主诉', v.chief], ['现病史', v.hpi]].concat(HIST.map(h => [h.label, p[h.k]]), [['四诊', [fourText(v), v.exam].filter(Boolean).join('；')], ['辅助检查', v.labs], ['诊断', dx], ['治法', v.method]]);
     const n = v.rx.herbs.length;
     const after = [['用法', n ? '共 ' + n + ' 味，' + v.rx.doses + ' 剂。' + v.rx.usage : ''], ['医嘱', v.advice]];
     const render = ctx => {
@@ -1716,11 +1733,11 @@
   function csvVisits(only, fname) {
     const list = (only || filteredVisits()).slice().sort((a, b) => new Date(a.date) - new Date(b.date));
     if (!list.length) { toast('没有可导出的病历', true); return; }
-    const rows = [['就诊时间', '姓名', '性别', '年龄', '初复诊', '妊娠期', '主诉', '现病史', '症状', '舌质', '舌苔', '脉象', '四诊补充', '辅助检查', '中医病名', '证型', '西医诊断', '治法', '上次疗效', '方名', '药物组成', '药味数', '剂数', '用法', '医嘱', '病案夹']];
+    const rows = [['就诊时间', '姓名', '性别', '年龄', '初复诊', '妊娠期', '主诉', '现病史', '症状', '舌质', '舌苔', '脉象', '四诊补充', '辅助检查', '中医病名', '证型', '西医诊断', '治法', '上次疗效', '方名', '药物组成', '药味数', '剂数', '用法', '医嘱', '病案夹'].concat(HIST.map(h => h.label))];
     list.forEach(v => {
       const p = P(v.patientId) || {}, a = p.id ? ageOf(p) : null, has = v.rx.herbs.length;
       rows.push([dTime(v.date), p.name || '', p.gender || '', a == null ? '' : a, v.type, v.pregnant ? '是' : '', v.chief, v.hpi, v.symptoms.join('、'), v.tongueBody.join('、'), v.tongueCoat.join('、'), v.pulse.join('、'), v.exam, v.labs || '', v.disease, v.syndrome, v.western, v.method, v.effect || '', v.rx.formula,
-        v.rx.herbs.map(h => h.name + h.dose + h.unit + (h.note ? '(' + h.note + ')' : '')).join('、'), has, has ? v.rx.doses : '', has ? v.rx.usage : '', v.advice, (v.tags || []).join('、')]);
+        v.rx.herbs.map(h => h.name + h.dose + h.unit + (h.note ? '(' + h.note + ')' : '')).join('、'), has, has ? v.rx.doses : '', has ? v.rx.usage : '', v.advice, (v.tags || []).join('、')].concat(HIST.map(h => p[h.k] || '')));
     });
     download((fname || '病历表') + '_' + dOnly(new Date()) + '.csv', csv(rows), 'text/csv;charset=utf-8');
     toast('已导出 ' + list.length + ' 份病历');
@@ -1923,8 +1940,11 @@
     'tag-form': el => tagForm(V(el.dataset.id)),
     'hist-form': el => {
       const pt = P(el.dataset.id); if (!pt) return;
-      openModal('<h2>' + esc(pt.name) + ' 的既往史</h2><form id="histf" data-id="' + pt.id + '" autocomplete="off"><textarea name="h" id="hist-t" rows="7" placeholder="既往疾病、手术外伤、输血、长期用药等">' + esc(pt.history || '') + '</textarea><p class="fine" style="margin-top:6px">保存在患者档案里，以后每次接诊、打印门诊病历都会带上。</p><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">保存</button></div></form>');
-      const t = $('#hist-t'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+      openModal('<h2>' + esc(pt.name) + ' 的病史</h2><form id="histf" data-id="' + pt.id + '" autocomplete="off"><div style="display:flex;flex-direction:column;gap:12px">' +
+        histFields(pt).map(h => '<label class="f"><span>' + h.label + '</span><textarea name="' + h.k + '" id="hist-' + h.k + '" rows="' + (h.k === 'history' ? 4 : 2) + '" placeholder="' + h.ph + '">' + esc(pt[h.k] || '') + '</textarea></label>').join('') +
+        '</div><p class="fine" style="margin-top:8px">保存在患者档案里，以后每次接诊、打印门诊病历都会带上。没有的留空。</p><div class="acts"><button type="button" class="btn" data-act="modal-close">取消</button><button class="btn primary">保存</button></div></form>', true);
+      const t = $('#hist-' + (el.dataset.f || 'history')) || $('#hist-history');
+      if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
     },
     'case-rename': el => renameForm(el.dataset.mode, el.dataset.k),
     'tag-rename': el => renameForm('tag', el.dataset.k),
@@ -2026,8 +2046,13 @@
     else if (e.target.id === 'histf') {
       e.preventDefault();
       const pt = P(e.target.dataset.id); if (!pt) return;
-      const h = String(new FormData(e.target).get('h')).trim();
-      if (h !== (pt.history || '')) { pt.history = h; touch(pt); save(); toast('既往史已保存'); }
+      const f = new FormData(e.target); let changed = false;
+      HIST.forEach(h => {
+        if (!f.has(h.k)) return;
+        const val = String(f.get(h.k)).trim();
+        if (val !== (pt[h.k] || '')) { if (val) pt[h.k] = val; else delete pt[h.k]; changed = true; }
+      });
+      if (changed) { touch(pt); save(); toast('病史已保存'); }
       closeModal(); route();
     }
     else if (e.target.id === 'pickf') { e.preventDefault(); savePick(e.target); }
